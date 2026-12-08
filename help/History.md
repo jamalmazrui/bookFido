@@ -6,6 +6,11 @@ author: "Jamal Mazrui"
 # bookFido History
 
 
+## 8 December 2026 -- Every default with one switch, and the version said at launch
+
+- **Setup takes /defaults.** Run bookFido_setup.exe /defaults and it does what pressing Enter on every screen would: it installs, runs each finish-page box that is ticked by default, launches bookFido and logs the Results box. Add /verysilent to see no screens at all, or /nolaunch to install without starting bookFido.
+- **bookFido says whether it is the latest version.** A few seconds after it opens, it says "F11 to elevate" when a newer release is on the web, and "Latest version" when it is the newest. Offline, it says nothing. The build now needs HomerDev 1.420.0, which has both.
+
 ## 27 November 2026 -- BookTrail written again
 
 - **bookFido writes BookTrail again.** DbDo renamed the table that holds BookTrail's pick lists from lookups to defs on 4 November, and bookFido still asked for lookups. So every run since then said the database could not be opened and went on without it: the catalog was made, but no books, authors or sources reached DbDo. bookFido now uses defs, or lookups in a BookTrail older than the rename.

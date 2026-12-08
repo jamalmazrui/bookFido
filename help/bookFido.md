@@ -59,6 +59,8 @@ The last page offers two checkboxes. **Launch bookFido now** is marked; **Open t
 
 The program itself is in the `exec` folder of the installation, and this guide and the other documents are in the `help` folder. `ReadMe.htm` and `License.htm` are at the top.
 
+To take every default without answering any questions, run setup from a command prompt with `/defaults`: bookFido_setup.exe /defaults. It does what pressing Enter on every screen would, then starts bookFido. Add `/verysilent` to see no screens at all, or `/nolaunch` to install without starting bookFido.
+
 ## Updating
 
 In the opening dialog, press **F11**. bookFido asks GitHub whether a newer version exists. If one does, Yes is the default: press Enter and the new setup program is downloaded and started. If you already have the newest version, No is the default. If the check fails, for example with no internet connection, a message says so. The dialog's Help (F1) ends with the same check. **Shift+F1**, What This Does, says what the control with focus does, and **Control+Slash**, Where Am I, says where you are, what has focus and its keys; both work in every dialog and message, and pressed twice, each shows what it said in a window.

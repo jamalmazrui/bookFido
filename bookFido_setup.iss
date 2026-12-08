@@ -169,7 +169,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\exec\{#AppExeName}"; WorkingD
 FileName: "{cmd}"; \
   Parameters: "/c md ""{localappdata}\{#AppName}\logs"" 2>nul & echo launch > ""{localappdata}\{#AppName}\logs\{#AppName}_launch.flag"""; \
   Description: "Launch {#AppName} (desktop hotkey {#HotKeyDisplay})"; \
-  Flags: postinstall runhidden runasoriginaluser; Check: homerFinishRuns
+  Flags: postinstall runhidden runasoriginaluser; Check: homerLaunchWanted
 
 FileName: "{app}\help\{#AppName}.htm"; \
   Description: "Open the user guide"; \

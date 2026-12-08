@@ -59,7 +59,7 @@ The last page offers two checkboxes. **Launch bookFido now** is marked; **Open t
 
 The program itself is in the `exec` folder of the installation, and this guide and the other documents are in the `help` folder. `ReadMe.htm` and `License.htm` are at the top.
 
-To take every default without answering any questions, run setup from a command prompt with `/defaults`: bookFido_setup.exe /defaults. It does what pressing Enter on every screen would, then starts bookFido. Add `/verysilent` to see no screens at all, or `/nolaunch` to install without starting bookFido.
+To take every default without answering any questions, run setup from a command prompt with `/default`: bookFido_setup.exe /default. Setup starts itself again with no questions, shows only its progress and a Results box, then starts bookFido. The switch may be spelled default, defaults or d, with a slash, a hyphen or nothing before it, in any case. Add `/verysilent` to see no screens at all, or `/nolaunch` to install without starting bookFido.
 
 ## Updating
 

@@ -6,6 +6,16 @@ author: "Jamal Mazrui"
 # bookFido History
 
 
+## 22 December 2026 -- Every Audible page, and every companion PDF
+
+- **bookFido reads your whole Audible library again.** If you closed bookFido, or a page failed to load, partway through the library, the part already read was saved as if it were all of it. Later runs then read a page or two, said the library was unchanged, and never saw the rest, so its titles and companion PDFs were missing. A catalog now counts as complete only when the last page was reached. The first run of this version reads every page once, which takes several minutes. Later runs are quick again.
+- **Closing bookFido early loses nothing.** The first save of each run, before any page was read, replaced the saved Audible catalog with an empty one. The titles already saved are now kept until the new reading is done.
+- **A page that loads badly is loaded again,** up to three times, instead of ending the reading.
+- **A companion PDF is given up on only when Audible says it is gone.** A dropped connection used to mark it unavailable for good.
+- **Fewer second copies.** A PDF you already had, from before bookFido kept its record, was downloaded again as "Title (2).pdf". When the two are the same, bookFido now keeps yours. Copies already made are left for you to delete.
+- **One odd Goodreads value no longer stops Goodreads.** It is logged, and the rest of your shelves are gathered.
+
+
 ## 8 December 2026 -- Every default with one switch, and the version said at launch
 
 - **Setup takes /defaults.** Run bookFido_setup.exe /defaults and it does what pressing Enter on every screen would: it installs, runs each finish-page box that is ticked by default, launches bookFido and logs the Results box. Add /verysilent to see no screens at all, or /nolaunch to install without starting bookFido.

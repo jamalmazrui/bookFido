@@ -121,7 +121,7 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
 class bookFido
 {
     // Constant definitions
-    const int iDebugPort = 9222, iDelayApiMs = 800, iDelayDownloadMs = 1500, iDelayWikipediaMs = 1800, iDelayPageMs = 3000, iHttpTimeoutMs = 120000, iJitterMaxMs = 1500, iLaunchWaitMainMs = 8000, iProbeTimeoutMs = 2000, iRenderWaitMs = 20000, iSignInWaitMs = 6000, iTabWaitMs = 4000, iNlsPageSize = 250, iLaunchWaitMs = 30000, iLoginTryMax = 3, iDrainReportMs = 30000, iHtmStatusCreated = 1, iHtmStatusExisted = 0, iHtmStatusFailed = 2, iLanePollMs = 250, iRateLimitStrikesMax = 3, iMessageBoxMs = 2000, iNavigateTimeoutMs = 60000, iSaveDocumentsMs = 360000, iSaveStateMs = 120000, iStallTicks = 3, iPageMax = 500, iSettleMs = 2500, iStatusDownloaded = 0, iStatusFailed = 3, iStatusFailedHtml = 2, iStatusSkipped = 1;
+    const int iDebugPort = 9222, iDelayApiMs = 800, iDelayDownloadMs = 1500, iDelayWikipediaMs = 1800, iDelayPageMs = 3000, iHttpTimeoutMs = 120000, iJitterMaxMs = 1500, iLaunchWaitMainMs = 8000, iProbeTimeoutMs = 2000, iRenderWaitMs = 20000, iSignInWaitMs = 6000, iTabWaitMs = 4000, iNlsPageSize = 250, iLaunchWaitMs = 30000, iLoginTryMax = 3, iDrainReportMs = 30000, iHtmStatusCreated = 1, iHtmStatusExisted = 0, iHtmStatusFailed = 2, iLanePollMs = 250, iRateLimitStrikesMax = 3, iMessageBoxMs = 2000, iNavigateTimeoutMs = 60000, iPageTryMax = 3, iSaveDocumentsMs = 360000, iSaveStateMs = 120000, iStallTicks = 3, iPageMax = 500, iSettleMs = 2500, iStatusDownloaded = 0, iStatusFailed = 3, iStatusFailedHtml = 2, iStatusSkipped = 1;
     // The GitHub owner whose bookFido releases F11 asks about.
     const string sGitHubOwner = "jamalmazrui";
     const string sApiUserAgent = "bookFido/1.0 (https://github.com/JamalMazrui/bookFido; personal library catalog)", sAudibleApiUrl = "https://api.audible.com/1.0/catalog/products/", sEdgePathPrimary = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", sEdgePathSecondary = "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", sLibraryUrl = "https://www.audible.com/library/titles", sOpenLibraryUrl = "https://openlibrary.org/search.json", sOpenLibraryAuthorSearchUrl = "https://openlibrary.org/search/authors.json?q=", sOpenLibraryAuthorUrl = "https://openlibrary.org/authors/", sWikipediaApiUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch=", sWikipediaPageUrl = "https://en.wikipedia.org/wiki/", sWikipediaSummaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary/", sVersionText = BuildVersion.Version, sStartUrl = "https://www.audible.com/", sUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0";
@@ -165,6 +165,8 @@ class bookFido
     static DateTime dtLastDocumentsSave = DateTime.MinValue, dtLastStateSave = DateTime.MinValue, dtRunStart = DateTime.Now;
     static volatile bool bWalkComplete = false;
     static bool bSavedWalkComplete = false;
+    static bool bLastFailureFinal = false, bWalkGap = false;
+    static Dictionary<string, Dictionary<string, object>> dSavedRowsByAsin = null;
     static string sDownloadDirShared = "";
     static Dictionary<string, string[]> dCompanions = new Dictionary<string, string[]>();
     static HashSet<string> setAuthorsCheckedOl = new HashSet<string>(), setAuthorsCheckedWiki = new HashSet<string>(), setCompanionsHandled = new HashSet<string>(), setDeadCompanions = new HashSet<string>(), setSavedAsinsCache = null;
@@ -294,6 +296,7 @@ class bookFido
         int iFound, iNewTitles, iPage, iTry;
         string sAsin, sBookTitle, sCatalogJson, sCookieHeader, sCurrentUrl, sDownloadDir, sIntro, sLibraryHtmPath, sMainProfileDir, sNextHref, sOldProfileDir, sPdfUrl, sProfileDir, sScanJson, sSummary;
         Dictionary<string, object> dItem, dRow, dScan;
+        bool bReachedEnd = false;
         int iLastDecile, iPercent, iTotalPages;
         List<string> lPageAsins;
         DialogResult dialogResultAnswer;
@@ -398,6 +401,15 @@ class bookFido
             log("Scanning library page " + iPage + ": " + sCurrentUrl);
         savePeriodically(false);
             sScanJson = await evaluate(scanScript());
+            // A PAGE THAT ARRIVED HALF DRAWN IS READ AGAIN (22 December 2026): with pages still to
+            // come, a scan without a next link is a page that did not finish, not the last one.
+            for (int iScanTry = 1; iScanTry < iPageTryMax && iPage < iTotalPages && (sScanJson == "" || sScanJson.Contains("\"nextHref\":\"\"")); iScanTry++)
+            {
+                log("Page " + iPage + " of " + iTotalPages + " came without a link to the next page, so it is loaded again");
+                await navigate(sCurrentUrl);
+                Thread.Sleep(iSettleMs * (iScanTry + 1));
+                sScanJson = await evaluate(scanScript());
+            }
             if (sScanJson == "") { log("The page scan returned no result, so stopping"); break; }
             log("Scan result: " + sScanJson);
             dScan = (Dictionary<string, object>) jsonCodec.DeserializeObject(sScanJson);
@@ -450,11 +462,17 @@ class bookFido
                     if (iPage == 1) lPage1AsinsSeen.Add(sAsin);
                     if (setCatalogAsins.Contains(sAsin)) continue;
                     setCatalogAsins.Add(sAsin);
+                    dRow = rowWithSavedDetails(dRow, sAsin);
                     lCatalog.Add(dRow);
                     enqueueForEnrichment(dRow);
                     iNewTitles = iNewTitles + 1;
                 }
                 log("Catalog rows harvested on this page: " + iNewTitles);
+            }
+            if (lPageAsins.Count == 0 && iPage < iTotalPages)
+            {
+                bWalkGap = true;
+                log("Page " + iPage + " of " + iTotalPages + " showed no titles, so this walk is not complete");
             }
             iTotalPagesSeen = iTotalPages > 0 ? iTotalPages : iPage;
             if (iPage == 1 && libraryUnchanged())
@@ -462,18 +480,31 @@ class bookFido
                 log("The library is unchanged since " + sSavedAtText + ", so the remaining pages are loaded from the saved catalog");
                 showTimedMessageBox("Library unchanged since " + sSavedAtText + "; " + aSavedRows.Length + " titles loaded");
                 mergeSavedRows();
+                bReachedEnd = true;
                 break;
             }
-            if (iPage > 1 && aSavedRows != null && pageFullyKnown(lPageAsins))
+            // Only a catalog known to be whole can stand in for the pages not read (22 December 2026):
+            // a walk that was interrupted left its first pages saved, and the next run met them,
+            // called the rest known, and marked the short catalog complete.
+            if (iPage > 1 && bSavedWalkComplete && aSavedRows != null && pageFullyKnown(lPageAsins))
             {
                 log("Reached previously cataloged titles on page " + iPage + ", so the rest is loaded from the saved catalog");
                 showTimedMessageBox("Reached known titles on page " + iPage + "; loading the rest from the saved catalog");
                 mergeSavedRows();
+                bReachedEnd = true;
                 break;
             }
             sNextHref = Convert.ToString(dScan["nextHref"]);
-            if (Convert.ToBoolean(dScan["nextDisabled"])) { log("The next button is disabled, so this is the last page"); break; }
-            if (sNextHref == "") { log("No next link was found, so treating this as the last page"); break; }
+            if (iPage >= iTotalPages)
+            {
+                if (Convert.ToBoolean(dScan["nextDisabled"])) { log("The next button is disabled, so this is the last page"); bReachedEnd = true; break; }
+                if (sNextHref == "") { log("No next link was found, so treating this as the last page"); bReachedEnd = true; break; }
+            }
+            else if (sNextHref == "")
+            {
+                sNextHref = sLibraryUrl + "?page=" + (iPage + 1);
+                log("Page " + iPage + " of " + iTotalPages + " gave no next link, so going to the next page by its number");
+            }
             if (setVisitedPages.Contains(sNextHref)) { log("Loop guard: the next link points to a page already visited, so stopping"); break; }
             Thread.Sleep(iDelayPageMs + oRandom.Next(0, iJitterMaxMs));
             await navigate(sNextHref);
@@ -481,6 +512,13 @@ class bookFido
             iPage = iPage + 1;
         }
         if (iPage > iPageMax) log("Loop guard: the maximum page count of " + iPageMax + " was reached");
+        if (bSearchAudible)
+        {
+            bReachedEnd = bReachedEnd && !bWalkGap;
+            log("Library walk: read " + Math.Min(iPage, iPageMax) + " of " + iTotalPagesSeen + " pages; " + lCatalog.Count + " titles and " + dCompanions.Count + " companions known; " + (bReachedEnd ? "complete" : "NOT complete, so the next run reads every page"));
+            // Titles saved earlier stay in the catalog when this walk could not reach them.
+            if (!bReachedEnd && aSavedRows != null) mergeSavedRows();
+        }
         if (!bSearchAudible)
         {
             // Audible was not selected, so its saved world stands as it is:
@@ -504,9 +542,9 @@ class bookFido
                 Thread.Sleep(iDelayDownloadMs + oRandom.Next(0, iJitterMaxMs));
                 downloadCompanion(sRetryUrl, sBookTitle, sCookieHeader, sDownloadDir);
             }
-            foreach (string sDeadUrl in lFailed) setDeadCompanions.Add(asinFromUrl(sDeadUrl));
+            // setDeadCompanions is kept by downloadCompanion, from what each answer was.
         }
-        bWalkComplete = bSearchAudible ? true : bSavedWalkComplete;
+        bWalkComplete = bSearchAudible ? bReachedEnd : bSavedWalkComplete;
         if (bSearchAudible) sweepCompanions(sCookieHeader, sDownloadDir);
         // The libraries are processed in alphabetical order; a library left
         // unchecked is filled from the saved state first, so its books can
@@ -551,7 +589,8 @@ class bookFido
         if (sConsolidatedHtmPath != "") sLibraryHtmPath = sConsolidatedHtmPath;
         log("HTML versions of PDFs created this run: " + iHtmCount);
         sSummary = "Downloaded " + lDownloaded.Count + ", skipped " + lSkipped.Count + ", failed " + lFailed.Count + (setDeadCompanions.Count > lFailed.Count ? " (" + setDeadCompanions.Count + " companions are known to be permanently unavailable from Audible)" : "") + ", with " + iHtmCount + " HTML versions of PDFs created and " + lCatalog.Count + " titles cataloged.  " +
-            (lFailed.Count > 0 ? "The failed companions are remembered as unavailable and will not be retried on future runs.  " : "") +
+            (lFailed.Count > 0 ? "A companion Audible no longer has is remembered as unavailable; any other that failed is tried again on the next run.  " : "") +
+            (bSearchAudible && !bWalkComplete ? "Audible's library could not be read to its last page, so the next run reads every page again.  " : "") +
             (skippedLaneNames() != "" ? "Because of rate limiting, remaining lookups from " + skippedLaneNames() + " were deferred and will be gathered on a future run.  " : "") +
             (lKindleCatalog.Count > 0 ? "Kindle library: " + lKindleCatalog.Count + " books cataloged as Kindle_Library.htm and Kindle_Library.md.  " : "") +
             (lGoodreadsCatalog.Count > 0 ? "Goodreads library: " + lGoodreadsCatalog.Count + " books cataloged as Goodreads_Library.htm and Goodreads_Library.md.  " : "") +
@@ -1134,7 +1173,7 @@ class bookFido
         string sAlternateUrl, sDirectUrl, sModernAsin, sOldAsin;
 
         iStatus = attemptDownload(sUrl, sBookTitle, sCookieHeader, sDownloadDir, asinFromUrl(sUrl));
-        if (iStatus == iStatusDownloaded || iStatus == iStatusSkipped) { dPdfNames[asinFromUrl(sUrl)] = sLastSavedName; return; }
+        if (iStatus == iStatusDownloaded || iStatus == iStatusSkipped) { dPdfNames[asinFromUrl(sUrl)] = sLastSavedName; setDeadCompanions.Remove(asinFromUrl(sUrl)); return; }
         if (iStatus == iStatusFailedHtml)
         {
             sDirectUrl = pdfUrlFromText(sLastFailureBody);
@@ -1142,7 +1181,7 @@ class bookFido
             {
                 log("The failure page contains a direct PDF link, so trying it: " + sDirectUrl);
                 iStatus = attemptDownload(sDirectUrl, sBookTitle, sCookieHeader, sDownloadDir, asinFromUrl(sUrl));
-                if (iStatus == iStatusDownloaded || iStatus == iStatusSkipped) { dPdfNames[asinFromUrl(sUrl)] = sLastSavedName; return; }
+                if (iStatus == iStatusDownloaded || iStatus == iStatusSkipped) { dPdfNames[asinFromUrl(sUrl)] = sLastSavedName; setDeadCompanions.Remove(asinFromUrl(sUrl)); return; }
             }
             sOldAsin = asinFromUrl(sUrl);
             sModernAsin = modernAsin(sOldAsin, sCookieHeader);
@@ -1151,10 +1190,14 @@ class bookFido
                 sAlternateUrl = "https://www.audible.com/companion-file/" + sModernAsin;
                 log("Trying the newer asin naming for this title: " + sAlternateUrl);
                 iStatus = attemptDownload(sAlternateUrl, sBookTitle, sCookieHeader, sDownloadDir, asinFromUrl(sUrl));
-                if (iStatus == iStatusDownloaded || iStatus == iStatusSkipped) { dPdfNames[asinFromUrl(sUrl)] = sLastSavedName; return; }
+                if (iStatus == iStatusDownloaded || iStatus == iStatusSkipped) { dPdfNames[asinFromUrl(sUrl)] = sLastSavedName; setDeadCompanions.Remove(asinFromUrl(sUrl)); return; }
             }
         }
         lFailed.Add(sUrl);
+        // ONLY A FINAL ANSWER IS REMEMBERED (22 December 2026): a dropped connection or a short file
+        // marked a companion unavailable for good, and no later run asked for it. Now only a web page
+        // in place of the file, or "not found" or "gone", does; anything else is tried on the next run.
+        if (bLastFailureFinal) setDeadCompanions.Add(asinFromUrl(sUrl));
         dFailedTitles[sUrl] = sBookTitle;
         dPdfNames[asinFromUrl(sUrl)] = "";
     }
@@ -1294,15 +1337,26 @@ class bookFido
             log("Not sending Audible's cookies to " + httpRequest.RequestUri.Host + ", which is not an Audible site");
     }
 
+    // True when two files hold the same bytes.
+    static bool sameBytes(string sOnePath, string sOtherPath)
+    {
+        if (new FileInfo(sOnePath).Length != new FileInfo(sOtherPath).Length) return false;
+        using (var oSha = System.Security.Cryptography.SHA256.Create())
+        using (FileStream fOne = File.OpenRead(sOnePath))
+        using (FileStream fOther = File.OpenRead(sOtherPath))
+            return oSha.ComputeHash(fOne).SequenceEqual(oSha.ComputeHash(fOther));
+    }
+
     static int attemptDownload(string sUrl, string sBookTitle, string sCookieHeader, string sDownloadDir, string sBookKey)
     {
         bool bCompanionExists, bServerOurs;
         Dictionary<string, string[]> dCompanions;
-        string sContentType, sDiagnosticPath, sFriendlyPath, sMetaPath, sMetaRoot, sPdfProblem, sRoot, sServerName, sServerPath, sTargetPath;
+        string sContentType, sDiagnosticPath, sFriendlyPath, sMetaPath, sMetaRoot, sPdfProblem, sPlainPath, sRoot, sServerName, sServerPath, sTargetPath;
         string[] aServerKnown;
         HttpWebRequest httpRequest;
         StreamReader fReader;
 
+        bLastFailureFinal = false;
         log("Requesting: " + sUrl + (sBookTitle == "" ? "" : " for the title " + sBookTitle));
         try
         {
@@ -1334,6 +1388,7 @@ class bookFido
                     sDiagnosticPath = saveFailureBody(sLastFailureBody, sUrl);
                     log("Failed, because the response was a web page rather than a file: " + sUrl);
                     if (sDiagnosticPath != "") log("Saved the web page body for diagnosis: " + sDiagnosticPath);
+                    bLastFailureFinal = true;
                     return iStatusFailedHtml;
                 }
                 dCompanions = readCompanions(sDownloadDir);
@@ -1401,6 +1456,19 @@ class bookFido
                         log("Failed, because the response was not a PDF (" + iHead + " bytes began it): " + sUrl);
                         return iStatusFailed;
                     }
+                    // THE SAME BYTES ARE EVIDENCE (22 December 2026): a PDF kept from before the companion
+                    // record has nothing to show whose it is, so each was downloaded again as "Title (2).pdf".
+                    // When the file just fetched for this book matches it byte for byte, it is this book's.
+                    sPlainPath = sRoot == "" ? "" : Path.Combine(sDownloadDir, sRoot + ".pdf");
+                    if (sPlainPath != "" && !string.Equals(sPlainPath, sTargetPath, StringComparison.OrdinalIgnoreCase) && File.Exists(sPlainPath) && !dCompanions.ContainsKey(Path.GetFileName(sPlainPath)) && sameBytes(sPartPath, sPlainPath))
+                    {
+                        recordCompanion(sDownloadDir, sPlainPath, sBookKey, sUrl);
+                        log("Kept " + Path.GetFileName(sPlainPath) + ", which matches this book's companion byte for byte, and recorded it");
+                        lSkipped.Add(Path.GetFileName(sPlainPath));
+                        sLastSavedName = Path.GetFileName(sPlainPath);
+                        ensureHtmVersion(sPlainPath);
+                        return iStatusSkipped;
+                    }
                     File.Move(sPartPath, sTargetPath);
                 }
                 finally
@@ -1428,6 +1496,9 @@ class bookFido
         }
         catch (Exception oException)
         {
+            WebException webException = oException as WebException;
+            HttpWebResponse httpFailure = webException == null ? null : webException.Response as HttpWebResponse;
+            if (httpFailure != null) bLastFailureFinal = httpFailure.StatusCode == HttpStatusCode.NotFound || httpFailure.StatusCode == HttpStatusCode.Gone;
             log("Failed: " + sUrl + " -- " + oException.Message);
             return iStatusFailed;
         }
@@ -1657,6 +1728,22 @@ class bookFido
         return setSavedAsinsCache;
     }
 
+    // A title met again on a page keeps the details already gathered for it, with its listening progress
+    // brought up to date, so reading the whole library again does not gather every detail again.
+    static Dictionary<string, object> rowWithSavedDetails(Dictionary<string, object> dRow, string sAsin)
+    {
+        Dictionary<string, object> dSaved;
+
+        if (dSavedRowsByAsin == null)
+        {
+            dSavedRowsByAsin = new Dictionary<string, Dictionary<string, object>>();
+            if (aSavedRows != null) foreach (object oSaved in aSavedRows) { dSaved = oSaved as Dictionary<string, object>; if (dSaved != null && dSaved.ContainsKey("asin")) dSavedRowsByAsin[Convert.ToString(dSaved["asin"])] = dSaved; }
+        }
+        if (!dSavedRowsByAsin.TryGetValue(sAsin, out dSaved)) return dRow;
+        foreach (string sField in new string[] { "finished", "timeLeft", "url" }) { if (dRow.ContainsKey(sField)) dSaved[sField] = dRow[sField]; }
+        return dSaved;
+    }
+
     // Adds every saved row the walk has not already harvested, in the saved
     // order, feeding each through the same enrichment filters, which only
     // re-fetch what a previous run never successfully checked.
@@ -1686,7 +1773,7 @@ class bookFido
     // hundred times.
     static void sweepCompanions(string sCookieHeader, string sDownloadDir)
     {
-        int iDownloadedBefore, iFailedBefore, iHtmMade, iKnownDead, iMissing, iPresent, iStatus;
+        int iDownloadedBefore, iHtmMade, iKnownDead, iMissing, iPresent, iStatus;
         string sAsin, sFilePath;
         string[] aInfo;
 
@@ -1710,10 +1797,8 @@ class bookFido
                 continue;
             }
             iMissing = iMissing + 1;
-            iFailedBefore = lFailed.Count;
             Thread.Sleep(iDelayDownloadMs + jitterMs(iJitterMaxMs));
             downloadCompanion(aInfo[0], aInfo[1], sCookieHeader, sDownloadDir);
-            if (lFailed.Count > iFailedBefore) setDeadCompanions.Add(sAsin);
         }
         if (iPresent + iMissing + iKnownDead == 0) return;
         log("Companion sweep: " + iPresent + " already present, " + iMissing + " fetched, " + iHtmMade + " HTML versions made, " + iKnownDead + " known unavailable");
@@ -1831,7 +1916,11 @@ class bookFido
             sJson = File.ReadAllText(statePath(), new UTF8Encoding(false));
             dState = (Dictionary<string, object>) jsonCodec.DeserializeObject(sJson);
             iSavedTotalPages = dState.ContainsKey("totalPages") ? Convert.ToInt32(dState["totalPages"]) : 0;
-            bSavedWalkComplete = dState.ContainsKey("walkComplete") && Convert.ToBoolean(dState["walkComplete"]);
+            // walkVerified (22 December 2026) is written only by a walk that reached the last page, or that
+            // rested on one that had. The older walkComplete was true however the walk ended, so a catalog
+            // without the new mark is read from its first page to its last once.
+            bSavedWalkComplete = dState.ContainsKey("walkVerified") && Convert.ToBoolean(dState["walkVerified"]);
+            if (!bSavedWalkComplete) log("The saved catalog is not known to be whole, so every library page is read this run");
             sSavedAtText = dState.ContainsKey("savedAt") ? Convert.ToString(dState["savedAt"]) : "";
             lSavedPage1Asins = new List<string>();
             if (dState.ContainsKey("page1Asins")) foreach (object oOne in (IEnumerable) dState["page1Asins"]) lSavedPage1Asins.Add(Convert.ToString(oOne));
@@ -1916,21 +2005,42 @@ class bookFido
     // in one step, so a crash mid-write can never corrupt the state.
     static void saveState()
     {
+        bool bSavedStands;
         string sJson, sTempPath;
         Dictionary<string, object> dState;
+        List<Dictionary<string, object>> lRows;
         List<string> lPage1;
 
         try
         {
+            // A WALK IN PROGRESS NEVER SHRINKS THE SAVED CATALOG (22 December 2026): the first save of a
+            // run, before any page was read, wrote 0 titles over the whole catalog, so closing bookFido
+            // early lost it. Until the walk is done, the saved titles not met yet are saved again too,
+            // and when nothing new has been met, the saved walk's own record stands.
+            lRows = lCatalog;
+            bSavedStands = false;
+            if (!bWalkComplete && aSavedRows != null)
+            {
+                lRows = new List<Dictionary<string, object>>(lCatalog);
+                HashSet<string> setHeld = new HashSet<string>();
+                foreach (Dictionary<string, object> dHeld in lCatalog) { if (dHeld.ContainsKey("asin")) setHeld.Add(Convert.ToString(dHeld["asin"])); }
+                foreach (object oRow in aSavedRows)
+                {
+                    Dictionary<string, object> dSaved = oRow as Dictionary<string, object>;
+                    if (dSaved != null && dSaved.ContainsKey("asin") && setHeld.Add(Convert.ToString(dSaved["asin"]))) lRows.Add(dSaved);
+                }
+                bSavedStands = bSavedWalkComplete && lRows.Count == savedAsins().Count;
+            }
             dState = new Dictionary<string, object>();
             dState["schema"] = 2;
-            dState["savedAt"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-            dState["walkComplete"] = bWalkComplete;
-            dState["totalPages"] = iTotalPagesSeen;
+            dState["savedAt"] = bSavedStands ? sSavedAtText : DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            dState["walkComplete"] = bWalkComplete || bSavedStands;
+            dState["walkVerified"] = bWalkComplete || bSavedStands;
+            dState["totalPages"] = bSavedStands ? iSavedTotalPages : iTotalPagesSeen;
             lPage1 = new List<string>();
-            foreach (string sOne in lPage1AsinsSeen) lPage1.Add(sOne);
+            foreach (string sOne in (bSavedStands && lSavedPage1Asins != null ? lSavedPage1Asins : lPage1AsinsSeen)) lPage1.Add(sOne);
             dState["page1Asins"] = lPage1;
-            dState["catalog"] = lCatalog;
+            dState["catalog"] = lRows;
             // A SAVED COLLECTION IS NOT REPLACED BY AN EMPTY ONE (8 October 2026, from an
             // audit by another AI): the saved Kindle, Goodreads, Bookshare and NLS rows wait
             // in their own arrays until their phase runs, and a checkpoint during the
@@ -1959,7 +2069,7 @@ class bookFido
             File.WriteAllText(sTempPath, sJson, new UTF8Encoding(false));
             if (File.Exists(statePath())) File.Replace(sTempPath, statePath(), null);
             else File.Move(sTempPath, statePath());
-            log("Saved the state snapshot to " + statePath() + ": " + lCatalog.Count + " titles");
+            log("Saved the state snapshot to " + statePath() + ": " + lRows.Count + " titles");
         }
         catch (Exception oException)
         {
@@ -5012,7 +5122,7 @@ class bookFido
                 sJson = await evaluate(goodreadsScanScript());
                 if (sJson == "") { log("The Goodreads page scan returned no result, so the harvest stopped at page " + iPage); break; }
                 dReply = (Dictionary<string, object>) jsonCodec.DeserializeObject(sJson);
-                if (iTotal == 0 && dReply.ContainsKey("total") && Convert.ToString(dReply["total"]) != "") iTotal = Convert.ToInt32(Convert.ToString(dReply["total"]).Replace(",", ""));
+                if (iTotal == 0 && dReply.ContainsKey("total") && Convert.ToString(dReply["total"]) != "") iTotal = wholeNumber(Convert.ToString(dReply["total"]).Replace(",", ""));
                 aRows = dReply.ContainsKey("rows") ? dReply["rows"] as object[] : null;
                 if (aRows == null || aRows.Length == 0)
                 {
@@ -5089,6 +5199,19 @@ class bookFido
             "})()";
     }
 
+    // The whole part of a number a page gave, or 0. One value that is not a whole number stopped the
+    // whole Goodreads harvest on 27 November 2026; it is logged now, and the harvest goes on.
+    static int wholeNumber(string sText)
+    {
+        double nValue;
+        int iValue;
+
+        if (int.TryParse(sText, out iValue)) return iValue;
+        log("Goodreads gave \"" + sText + "\" where a whole number was expected");
+        if (double.TryParse(sText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nValue) && Math.Abs(nValue) < 1000000) return (int) Math.Floor(nValue);
+        return 0;
+    }
+
     // Shapes one scanned Goodreads row into a catalog row: the book id and
     // absolute url, the author restored to natural order, the numeric my
     // rating, the shelf list, and every other column kept generically under
@@ -5122,7 +5245,7 @@ class bookFido
             lAuthors.Add(dPair);
         }
         dRow["authors"] = lAuthors;
-        if (dItem.ContainsKey("myRating")) dRow["grMyRating"] = Convert.ToInt32(Convert.ToString(dItem["myRating"]));
+        if (dItem.ContainsKey("myRating")) dRow["grMyRating"] = wholeNumber(Convert.ToString(dItem["myRating"]));
         if (dItem.ContainsKey("shelves")) dRow["grShelves"] = dItem["shelves"];
         if (dItem.ContainsKey("fields")) dRow["grFields"] = dItem["fields"];
         if (dSavedById.ContainsKey(sId))

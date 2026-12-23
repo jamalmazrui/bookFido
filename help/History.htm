@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en-US" xml:lang="en-US">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc 3.14" />
+  <meta name="generator" content="pandoc 3.15" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <meta name="author" content="Jamal Mazrui" />
   <title>History</title>
@@ -142,6 +142,27 @@
     #TOC a:not(:hover) {
       text-decoration: none;
     }
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
     span.smallcaps{font-variant: small-caps;}
     em, em em em, em em em em em {
       font-style: italic;
@@ -165,27 +186,7 @@
       margin: 0 0.8em 0.2em -1.6em;
       vertical-align: middle;
     }
-    @media print {
-      html {
-        color-scheme: light only;
-      }
-      html, body, pre, code {
-        background-color: transparent;
-      }
-      body, a, a:visited, blockquote {
-        color: black;
-      }
-      pre, code {
-        padding: 0;
-      }
-      p, h2, h3 {
-        orphans: 3;
-        widows: 3;
-      }
-      h2, h3, h4 {
-        page-break-after: avoid;
-      }
-    }  </style>
+  </style>
 </head>
 <body>
 <header id="title-block-header">
@@ -196,6 +197,9 @@
 <li><a href="#bookfido-history" id="toc-bookfido-history">bookFido
 History</a>
 <ul>
+<li><a href="#december-2026-every-audible-page-and-every-companion-pdf"
+id="toc-december-2026-every-audible-page-and-every-companion-pdf">22
+December 2026 – Every Audible page, and every companion PDF</a></li>
 <li><a
 href="#december-2026-every-default-with-one-switch-and-the-version-said-at-launch"
 id="toc-december-2026-every-default-with-one-switch-and-the-version-said-at-launch">8
@@ -291,6 +295,33 @@ id="toc-september-2026-built-on-the-homer-development-kit">September
 </nav>
 <main>
 <h1 id="bookfido-history">bookFido History</h1>
+<h2 id="december-2026-every-audible-page-and-every-companion-pdf">22
+December 2026 – Every Audible page, and every companion PDF</h2>
+<ul>
+<li><strong>bookFido reads your whole Audible library again.</strong> If
+you closed bookFido, or a page failed to load, partway through the
+library, the part already read was saved as if it were all of it. Later
+runs then read a page or two, said the library was unchanged, and never
+saw the rest, so its titles and companion PDFs were missing. A catalog
+now counts as complete only when the last page was reached. The first
+run of this version reads every page once, which takes several minutes.
+Later runs are quick again.</li>
+<li><strong>Closing bookFido early loses nothing.</strong> The first
+save of each run, before any page was read, replaced the saved Audible
+catalog with an empty one. The titles already saved are now kept until
+the new reading is done.</li>
+<li><strong>A page that loads badly is loaded again,</strong> up to
+three times, instead of ending the reading.</li>
+<li><strong>A companion PDF is given up on only when Audible says it is
+gone.</strong> A dropped connection used to mark it unavailable for
+good.</li>
+<li><strong>Fewer second copies.</strong> A PDF you already had, from
+before bookFido kept its record, was downloaded again as “Title
+(2).pdf”. When the two are the same, bookFido now keeps yours. Copies
+already made are left for you to delete.</li>
+<li><strong>One odd Goodreads value no longer stops Goodreads.</strong>
+It is logged, and the rest of your shelves are gathered.</li>
+</ul>
 <h2
 id="december-2026-every-default-with-one-switch-and-the-version-said-at-launch">8
 December 2026 – Every default with one switch, and the version said at
